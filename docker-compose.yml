@@ -1,0 +1,14 @@
+name: freezegrip
+
+services:
+  api:
+    build: ./backend
+    ports: ["14300:14300"]
+    environment:
+      FREEZEGRIP_DB: /data/freezegrip.db
+    volumes:
+      - ./data:/data
+  web:
+    build: ./frontend
+    ports: ["9300:80"]
+    depends_on: [api]
