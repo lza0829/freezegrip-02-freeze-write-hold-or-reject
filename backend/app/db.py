@@ -51,14 +51,69 @@ CREATE TABLE IF NOT EXISTS events (
   kind TEXT NOT NULL,
   detail TEXT NOT NULL
 );
+-- task-b1：写袋身份与两档账。保留档（write_hold_buffer）
+CREATE TABLE IF NOT EXISTS hold_bags (
+  bag_id TEXT PRIMARY KEY,
+  group_id TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  fate TEXT NOT NULL DEFAULT 'keep',
+  status TEXT NOT NULL,
+  inflight_id INTEGER,
+  held_at TEXT NOT NULL DEFAULT (datetime('now')),
+  flushed_at TEXT,
+  note TEXT NOT NULL DEFAULT ''
+);
+-- task-b1：拒写档（write_reject_gate）。只留拒痕，永不解冻补写。
+CREATE TABLE IF NOT EXISTS reject_bags (
+  bag_id TEXT PRIMARY KEY,
+  group_id TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  fate TEXT NOT NULL DEFAULT 'reject',
+  reject_code TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  inflight_id INTEGER,
+  rejected_at TEXT NOT NULL DEFAULT (datetime('now')),
+  note TEXT NOT NULL DEFAULT ''
+);
 """
+
+# 旧库平滑升级：inflight_writes 增补写袋号/命运/拒码三列。
+_INFLIGHT_ADDED_COLUMNS = (
+    ("bag_id", "TEXT"),
+    ("fate", "TEXT"),
+    ("reject_code", "TEXT"),
+)
+
+
+def _migrate(con: sqlite3.Connection) -> None:
+    cols = {r["name"] for r in con.execute("PRAGMA table_info(inflight_writes)").fetchall()}
+    for name, decl in _INFLIGHT_ADDED_COLUMNS:
+        if name not in cols:
+            con.execute(f"ALTER TABLE inflight_writes ADD COLUMN {name} {decl}")
+    # 写袋号唯一：同一写袋不得落两条在途（NULL 旧行不参与）。
+    con.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_inflight_writes_bag_id "
+        "ON inflight_writes(bag_id) WHERE bag_id IS NOT NULL"
+    )
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_hold_bags_group_status "
+        "ON hold_bags(group_id, status)"
+    )
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_reject_bags_group "
+        "ON reject_bags(group_id)"
+    )
 
 
 def connect() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(DB_PATH, timeout=15.0)
     con.row_factory = sqlite3.Row
+    con.execute("PRAGMA busy_timeout = 15000")
     con.executescript(SCHEMA)
+    _migrate(con)
     return con
 
 

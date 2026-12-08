@@ -47,7 +47,7 @@ export default function Policy() {
           </select>
         </label>
         <label>
-          挂起窗在途写
+          挂起窗在途写（冻后写口拨档）
           <select
             value={pol.write_fate}
             onChange={(e) => setPol({ ...pol, write_fate: e.target.value })}
@@ -80,6 +80,12 @@ export default function Policy() {
           保存听法
         </button>
       </div>
+      <p className="muted">
+        冻后写口拨档：拨「挂起保留」→ <code>write_hold_buffer/</code>{" "}
+        收下写袋并标保留待解冻，writes_held 可解释增加，解冻手逐条呈解冻写出；拨「挂起拒写」→{" "}
+        <code>write_reject_gate/</code> 当场拒写（码 FROZEN_WRITE_REJECTED），
+        writes_held 不增，解冻不补写。两档互斥、不并行。
+      </p>
       {msg && <p className="okmsg">{msg}</p>}
       {err && <p className="err">{err}</p>}
     </div>
